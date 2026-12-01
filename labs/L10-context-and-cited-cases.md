@@ -35,7 +35,7 @@ Then prove what it did, without trusting its words:
 npm run trace
 ```
 Find `subagent : context-researcher (declared model google/gemini-3.1-flash-lite)` and its `tools run`: reads and ZincTM lists only. Read `team-context.md`. It is your team's file now: fix anything wrong by hand.
-Dry run (Oct 13): 59 s, 7 tool calls, $0.02.
+Dry run (Oct 13): 59 s, 7 tool calls.
 
 ## 2. Plan, then cases (25 min)
 ```
@@ -45,7 +45,7 @@ Read the plan's **Questions for the team**. A good plan finds what the PRD does 
 ```
 Use the test-case-creator agent. It writes pipeline/cases.json itself. Do not edit that file.
 ```
-Dry run: plan 80 s, $0.05, 21 rules traced, 4 questions. Cases 3 min, $0.13, 12 cases.
+Dry run: plan 80 s, 21 rules traced, 4 questions. Cases 3 min, 12 cases.
 
 ## 3. Seed a bad case, then let a second agent judge (20 min)
 Add a case nobody should accept:

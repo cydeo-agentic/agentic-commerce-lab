@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Fell behind? Get the reference solution for one lab step and keep going.
- * Run: npm run catchup -- L06      (the prove-a-defect skill)
+ * Run: npm run catchup -- L05      (the read-only ledger MCP server)
+ *      npm run catchup -- L06      (the prove-a-defect skill)
  *      npm run catchup -- L07      (the get_rules tool and the upgraded skill)
  *      npm run catchup -- L10      (the reference output of every L10 step, so you can continue from any step)
  *      npm run catchup -- L11      (the dry run's specs for three cases: adapt them to your own case ids and values)
@@ -14,6 +15,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 const STEPS = {
+  // origin/catchup currently stores the read-only ledger server at L07/server.ts (implements find_orders + get_rules,
+  // passes L05's mcp-smoke and check:lab -- L05, and does not install L06's skill). Prefer L05/server.ts if added later.
+  L05: [{ ref: 'L05/server.ts', fallbackRef: 'L07/server.ts', to: 'mcp/ledger/server.ts', wire: true }],
   L06: [{ ref: 'L06/prove-a-defect/SKILL.md', to: '.agents/skills/prove-a-defect/SKILL.md', allow: 'Skill(prove-a-defect)' }],
   L07: [
     { ref: 'L07/server.ts', to: 'mcp/ledger/server.ts', wire: true },
@@ -49,7 +53,8 @@ if (fetched.status !== 0) {
   process.exit(1);
 }
 for (const step of STEPS[lab]) {
-  const shown = git('show', `FETCH_HEAD:${step.ref}`);
+  let shown = git('show', `FETCH_HEAD:${step.ref}`);
+  if (shown.status !== 0 && step.fallbackRef) shown = git('show', `FETCH_HEAD:${step.fallbackRef}`);
   if (shown.status !== 0) { console.log(`Missing on the catch-up branch: ${step.ref}`); process.exit(1); }
   const target = existsSync(step.to) ? `${step.to}.catchup` : step.to;
   mkdirSync(dirname(target), { recursive: true });

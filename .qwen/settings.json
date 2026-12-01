@@ -12,7 +12,6 @@
       "Agent(case-evaluator)",
       "Agent(publisher)",
       "Bash(npm run rtm)",
-      "Bash(npm run cost)",
       "Bash(npm run check:lab)",
       "mcp__zinctm__tm_whoami",
       "mcp__zinctm__tm_list_test_cases",

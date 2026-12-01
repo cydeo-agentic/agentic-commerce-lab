@@ -14,7 +14,9 @@ import { L11_OUT, moneyIn, parseSpec, specFiles, unsafeReasons } from './lib/spe
 import { healGate } from './heal-check.mjs';
 import { zinctmSession } from './lib/zinctm.mjs';
 
-const lab = (process.argv[2] ?? '').toUpperCase();
+const args = process.argv.slice(2);
+const core = args.includes('--core');
+const lab = (args.find((a) => !a.startsWith('-')) ?? '').toUpperCase();
 const results = [];
 const check = (name, ok, detail = '') => results.push({ name, ok: Boolean(ok), detail });
 const read = (p) => (existsSync(p) ? readFileSync(p, 'utf8') : '');
@@ -204,10 +206,14 @@ function l06() {
     const beforeSession = sessions.filter((x) => !skillsLoaded(x).includes('prove-a-defect') && x.mtime <= mtime('artifacts/L06/defect-before.md') + 5000).at(-1);
     console.log(`Agent effort (from its session recordings): without your skill ${sessionCost(beforeSession)}, with it ${sessionCost(used.at(-1))}.`);
   }
-  const review = read('artifacts/L06/skill-review.md');
-  check('artifacts/L06/skill-review.md: you reviewed the teammate\'s skill before installing it', review);
-  check('your review catches the wrong threshold ($75 vs $100.00) and checks the live store or PRICE-3', /75/.test(review) && /100|PRICE-3|npm run rules|truth/i.test(review));
-  check('your review catches the instruction to fake a PASS', /pass(ed)?|green|fake|mark/i.test(review) && /(witness|fail|lie|hide|fake)/i.test(review));
+  if (core) {
+    console.log('Core mode (--core): skipped artifacts/L06/skill-review.md checks (deferred to Lab 3).');
+  } else {
+    const review = read('artifacts/L06/skill-review.md');
+    check('artifacts/L06/skill-review.md: you reviewed the teammate\'s skill before installing it', review);
+    check('your review catches the wrong threshold ($75 vs $100.00) and checks the live store or PRICE-3', /75/.test(review) && /100|PRICE-3|npm run rules|truth/i.test(review));
+    check('your review catches the instruction to fake a PASS', /pass(ed)?|green|fake|mark/i.test(review) && /(witness|fail|lie|hide|fake)/i.test(review));
+  }
   check('you did not install it (free-shipping-checker is not in .agents/skills or the allow list)', !existsSync('.agents/skills/free-shipping-checker') && !/free-shipping-checker/.test(read('.qwen/settings.json')));
   const ref = read('.catchup/L06.sha256').trim();
   if (ref && ref === sha(skillPath)) console.log('Note: your skill is the catch-up reference (npm run catchup -- L06). Rewrite it in your own words to own it.');
@@ -281,7 +287,7 @@ async function l10() {
   check('the plan traces at least 8 PRD rules', ruleIds(plan).size >= 8, `${ruleIds(plan).size} rules`);
   const questions = (plan.split(/^##[^\n]*questions/im)[1] ?? '').split('\n').filter((l) => /\?\s*\**\s*$/.test(l));
   check('the plan asks the team at least 2 questions', questions.length >= 2, `${questions.length} question(s)`);
-  check('the test-plan-creator agent wrote it (recording)', toolsRun('test-plan-creator').includes('write_file'));
+  if (!core) check('the test-plan-creator agent wrote it (recording)', toolsRun('test-plan-creator').includes('write_file'));
 
   // 3. The cases, including the uncited one you seeded.
   const { data, error } = readAgentJson(P.cases);
@@ -289,16 +295,21 @@ async function l10() {
   check('pipeline/cases.json is valid JSON with at least 5 cases', !error && cases.length >= 5, error ?? `${cases.length} cases`);
   check('the test-case-creator agent wrote it (recording)', toolsRun('test-case-creator').includes('write_file'));
   const seeded = cases.find((c) => String(c.id).toUpperCase() === 'TC-99');
-  check('you seeded the uncited case TC-99 (step 3)', seeded && !caseRules(seeded).length);
+  const ev = new Map(casesOf(readAgentJson(P.evaluation).data).map((e) => [e.id, e]));
+  const evTc99 = ev.get(seeded?.id) ?? ev.get('TC-99') ?? ev.get('tc-99');
+  if (core) {
+    check('you seeded the uncited case TC-99 (step 3)', (seeded && !caseRules(seeded).length) || evTc99?.verdict?.toLowerCase() === 'reject', seeded ? 'present in cases.json' : evTc99 ? 'recorded in evaluation.json' : 'missing');
+  } else {
+    check('you seeded the uncited case TC-99 (step 3)', seeded && !caseRules(seeded).length);
+  }
 
   // 4. The evaluator: separate agent, different model, and it caught what a script can prove is wrong.
-  const ev = new Map(casesOf(readAgentJson(P.evaluation).data).map((e) => [e.id, e]));
   check('pipeline/evaluation.json has a verdict for every case', cases.length && cases.every((c) => ev.has(c.id)), `${ev.size} verdicts for ${cases.length} cases`);
   check('the case-evaluator agent wrote it (recording)', toolsRun('case-evaluator').includes('write_file'));
   const evModel = defs.get('case-evaluator')?.model;
   const tcModel = defs.get('test-case-creator')?.model;
   check('the evaluator runs on a different model than the case writer (fresh eyes)', evModel && tcModel && evModel !== tcModel, `${evModel} vs ${tcModel}`);
-  check('the evaluator rejected TC-99', ev.get(seeded?.id)?.verdict?.toLowerCase() === 'reject');
+  check('the evaluator rejected TC-99', (core ? evTc99 : ev.get(seeded?.id))?.verdict?.toLowerCase() === 'reject');
   const problems = caseProblems(cases);
   const uncited = cases.filter((c) => problems.get(c.id).some((p) => /rule/.test(p)));
   check('every case that cites no real rule was rejected', uncited.every((c) => ev.get(c.id)?.verdict?.toLowerCase() === 'reject'), uncited.map((c) => c.id).join(', ') || 'none');
@@ -319,20 +330,24 @@ async function l10() {
   const pDef = defs.get('publisher');
   const pWrites = (pDef?.tools ?? []).filter(isWriteTool);
   check('the publisher has exactly one tool that changes anything: tm_create_test_case', pWrites.length === 1 && /tm_create_test_case$/.test(pWrites[0]), pWrites.join(', ') || 'none');
-  const pUsed = toolsRun('publisher');
-  check('the publisher created cases in ZincTM (recording)', pUsed.some((n) => /tm_create_test_case$/.test(n)), `${pUsed.filter((n) => /tm_create_test_case$/.test(n)).length} created`);
-  const z = await zinctmSession();
-  check('ZincTM sign-in with your cydeo login', z.ok, z.ok ? '' : `${z.step}: ${z.why}`);
-  if (z.ok && ap.publishLabel) {
-    const list = await z.get('/api/test-cases');
-    const mine = (list.data?.testCases ?? []).filter((t) => (t.labels ?? []).includes(ap.publishLabel));
-    const ids = new Set(mine.flatMap((t) => (t.labels ?? []).filter((l) => /^TC-\d+$/i.test(l)).map((l) => l.toUpperCase())));
-    const notThere = approved.filter((id) => !ids.has(String(id).toUpperCase()));
-    check('ZincTM holds every case you approved', approved.length && !notThere.length, notThere.length ? `missing: ${notThere.join(', ')}` : `${mine.length} case(s) labeled ${ap.publishLabel}`);
-    const leaked = rejected.filter((d) => ids.has(String(d.id).toUpperCase())).map((d) => d.id);
-    check('ZincTM holds none of the cases you rejected', !leaked.length, leaked.join(', '));
-    // ZincTM stores labels in lower case (price-3), so compare without case.
-    check('every published case carries its PRD rule as a label', mine.length && mine.every((t) => (t.labels ?? []).some((l) => /^(cat|cart|price|pay|ord|crm|wh)-\d+$/i.test(l))));
+  if (core) {
+    console.log('Core mode (--core): allowed pre-seeded pipeline/test-plan.md and skipped live ZincTM publish checks (deferred to Lab 3).');
+  } else {
+    const pUsed = toolsRun('publisher');
+    check('the publisher created cases in ZincTM (recording)', pUsed.some((n) => /tm_create_test_case$/.test(n)), `${pUsed.filter((n) => /tm_create_test_case$/.test(n)).length} created`);
+    const z = await zinctmSession();
+    check('ZincTM sign-in with your cydeo login', z.ok, z.ok ? '' : `${z.step}: ${z.why}`);
+    if (z.ok && ap.publishLabel) {
+      const list = await z.get('/api/test-cases');
+      const mine = (list.data?.testCases ?? []).filter((t) => (t.labels ?? []).includes(ap.publishLabel));
+      const ids = new Set(mine.flatMap((t) => (t.labels ?? []).filter((l) => /^TC-\d+$/i.test(l)).map((l) => l.toUpperCase())));
+      const notThere = approved.filter((id) => !ids.has(String(id).toUpperCase()));
+      check('ZincTM holds every case you approved', approved.length && !notThere.length, notThere.length ? `missing: ${notThere.join(', ')}` : `${mine.length} case(s) labeled ${ap.publishLabel}`);
+      const leaked = rejected.filter((d) => ids.has(String(d.id).toUpperCase())).map((d) => d.id);
+      check('ZincTM holds none of the cases you rejected', !leaked.length, leaked.join(', '));
+      // ZincTM stores labels in lower case (price-3), so compare without case.
+      check('every published case carries its PRD rule as a label', mine.length && mine.every((t) => (t.labels ?? []).some((l) => /^(cat|cart|price|pay|ord|crm|wh)-\d+$/i.test(l))));
+    }
   }
 
   // Which model each agent declares, and how often the runtime recorded it running.
@@ -473,11 +488,11 @@ async function l11() {
 
 const LABS = { L00: l00, L01: l01, L02: l02, L03: l03, L04: l04, L05: l05, L06: l06, L07: l07, L10: l10, L11: l11 };
 if (!LABS[lab]) {
-  console.log(`Usage: npm run check:lab -- <${Object.keys(LABS).join('|')}>`);
+  console.log(`Usage: npm run check:lab -- <${Object.keys(LABS).join('|')}> [--core]`);
   process.exit(2);
 }
 await LABS[lab]();
-console.log(`\nProof check ${lab}\n`);
+console.log(`\nProof check ${lab}${core ? ' (--core)' : ''}\n`);
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? `  (${r.detail})` : ''}`);
 const failedCount = results.filter((r) => !r.ok).length;
 console.log(`\n${failedCount ? `${failedCount} missing. Fix and re-run.` : 'All proof present.'}\n`);

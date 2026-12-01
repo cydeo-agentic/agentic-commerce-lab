@@ -112,7 +112,7 @@ export function finalText(run) {
 /** Every subagent run in this repository, oldest first, each with its parent session id. */
 export const allSubagentRuns = (cwd = process.cwd()) => agentSessions(cwd).flatMap((s) => s.subagents.map((r) => ({ ...r, sessionId: s.id })));
 
-// ---- Models, tokens and cost ----------------------------------------------------------------------------------
+// ---- Models and tokens ----------------------------------------------------------------------------------------
 
 /** usage_record.jsonl, keyed by session id. One line per session, written by the runtime when the session ends. */
 export function usageBySession() {
@@ -126,27 +126,15 @@ export function usageBySession() {
   return map;
 }
 
-// List prices in US dollars per million tokens (OpenRouter, the same model ids the AI Lab serves), checked 2026-10-13.
-// Cached input is counted at the full input price and reasoning tokens as output, so these are upper bounds.
-export const PRICES = {
-  'deepseek/deepseek-v4-flash-0731': { input: 0.016, output: 0.64 },
-  'z-ai/glm-5.2': { input: 0.06, output: 7.0 },
-  'anthropic/claude-haiku-4.5': { input: 1.0, output: 5.0 },
-  'moonshotai/kimi-k2.7-code': { input: 0.671, output: 3.35 },
-  'qwen/qwen3-235b-a22b-2507': { input: 0.09, output: 0.55 },
-  'openai/gpt-oss-120b': { input: 0.15, output: 0.6 },
-  'google/gemini-3.1-flash-lite': { input: 0.25, output: 1.5 },
-};
-
-/** Tokens and dollars for one model's usage entry: { requests, input, output, dollars, priced }. */
+/** Usage totals for one model's usage entry: { requests, input, output, dollars, priced }. */
 export function costOf(model, u) {
+  void model;
   const input = u.inputTokens ?? 0;
   const output = (u.outputTokens ?? 0) + (u.thoughtsTokens ?? 0);
-  const p = PRICES[model];
-  return { requests: u.requests ?? 0, input, output, dollars: p ? (input * p.input + output * p.output) / 1e6 : null, priced: Boolean(p) };
+  return { requests: u.requests ?? 0, input, output, dollars: null, priced: false };
 }
 
-export const money = (d) => (d == null ? 'no price' : d < 0.01 ? `$${d.toFixed(4)}` : `$${d.toFixed(2)}`);
+export const money = () => 'n/a';
 
 // ---- Agent definitions in this repository ---------------------------------------------------------------------
 

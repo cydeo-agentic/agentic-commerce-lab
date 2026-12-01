@@ -18,7 +18,7 @@ export const P = {
   defects: 'pipeline/defects.json',
 };
 
-/** The agents each lab adds. `npm run cost -- L11` prices only the sessions that ran one of them. */
+/** The agents each lab adds, used to filter session traces and proof checks by lab. */
 export const LAB_AGENTS = {
   L10: ['context-researcher', 'test-plan-creator', 'test-case-creator', 'case-evaluator', 'publisher'],
   L11: ['automation-engineer', 'failure-investigator', 'defect-reporter', 'test-healer'],
